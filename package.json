@@ -1,0 +1,13 @@
+{
+  "name": "service-ops",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "An actionable operations dashboard for imperfect service usage data.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "check": "node --check src/server.js && node --check src/usage.js && node --check public/app.js && node --test"
+  }
+}
