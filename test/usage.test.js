@@ -113,3 +113,17 @@ test('actual supplied fixture reconciles and highlights search', async () => {
   assert.equal(gap.summary.requests, null);
   assert.equal(gap.series[0].cost, null);
 });
+
+test('an exact 0.5 percentage-point and 50% rise meets the documented alert threshold', () => {
+  const records = Array.from({ length: 14 }, (_, i) => row({ date: `2026-10-${String(i + 1).padStart(2, '0')}`, requests: 1000, errors: i < 7 ? 10 : 15 }));
+  assert.equal(dashboard(normalize(records)).services[0].status, 'investigate');
+  const justBelow = records.map((record, i) => ({ ...record, requests: 100000, errors: i < 7 ? 1000 : 1499 }));
+  assert.equal(dashboard(normalize(justBelow)).services[0].status, 'steady');
+});
+
+test('record identities cannot collide when service or region names contain separators', () => {
+  const result = normalize([row({ service: 'a|b', region: 'c' }), row({ service: 'a', region: 'b|c', requests: 200 })]);
+  assert.equal(result.rows.length, 2);
+  assert.equal(result.conflicts, 0);
+  assert.equal(aggregate(result.rows).requests, 300);
+});

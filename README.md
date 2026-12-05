@@ -80,15 +80,18 @@ public/app.js        Fetch, filters, tables, and SVG chart
 public/style.css     Responsive styles using system fonts
 test/usage.test.js    Data rules, edge cases, and fixture reconciliation
 test/server.test.js   HTTP integration using an ephemeral local port
+test/client.test.js   Real browser script with controlled asynchronous responses
 ```
 
 Node's standard library serves the API and frontend in one process. Vanilla browser JavaScript keeps the project small enough to review, with no package installation or toolchain. The API owns the data rules so chart, table, and totals share one calculation path. HTML is escaped before rendering dynamic content. Static files are allowlisted; source files and the raw dataset are not exposed by the server. All assets are local. A GitHub Actions workflow runs checks on Node 22 and 24.
 
 ## Verification
 
-Twelve automated tests cover duplicate removal, order-independent conflict handling, missing/negative values, numeric validation, weighted rates, zero traffic, calendar validation, inclusive filtering, missing days, empty results, trend-window completeness, actual fixture totals, and HTTP routes/status codes. They pass locally on Node 26. The Node 22/24 CI matrix is configured separately.
+Sixteen automated tests cover duplicate removal, order-independent conflict handling, missing/negative values, numeric validation, weighted rates, zero traffic, calendar validation, inclusive filtering, missing days, empty results, trend-window completeness, actual fixture totals, and HTTP routes/status codes. Client regressions execute the real browser script in Node's VM with controlled HTTP responses; they check that earlier responses cannot erase newer search text or display stale failures. These are focused logic tests, not a replacement for a browser engine. Checks also pass in GitHub Actions on Node 22 and 24.
 
 Manual browser checks cover service drill-down, the data-notes dialog, empty search results, date-range changes, metric switching, and desktop/narrow layouts. Semantic tables, labeled controls, a skip link, focus indicators, and daily chart values support keyboard and assistive-technology use. This is not a full accessibility audit.
+
+A follow-up code review reproduced and fixed four edge cases: an alert exactly at the inclusive threshold could be lost to floating-point rounding; delimiter-containing names could collide in record identity; an older response could overwrite newer search input during its debounce interval; and a superseded request's late failure could appear over a successful result. Each fix has a regression test that failed before the change. The supplied fixture's totals and search signal remain unchanged.
 
 ## What I would change next
 

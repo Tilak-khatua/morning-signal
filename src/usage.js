@@ -11,9 +11,11 @@ function shift(date, days) {
   return new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
 }
 const finite = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
-const identity = row => [row.date, row.service, row.region].join('|');
+const identity = row => JSON.stringify([row.date, row.service, row.region]);
 const ratio = (a, b) => b > 0 ? a / b : null;
 const sum = (rows, field) => rows.reduce((total, row) => total + (row[field] ?? 0), 0);
+// Rates are fractions in [0, 1]; tolerate only floating-point rounding at inclusive boundaries.
+const atLeast = (value, threshold) => value >= threshold || Math.abs(value - threshold) <= Number.EPSILON;
 
 export function normalize(raw) {
   if (!Array.isArray(raw)) throw new Error('Dataset must be an array');
@@ -94,7 +96,7 @@ export function dashboard(dataset, params = new URLSearchParams()) {
     const recentMetric = aggregate(recent), priorMetric = aggregate(prior);
     const comparable = from <= priorStart && new Set(recent.map(row => row.date)).size === 7 && new Set(prior.map(row => row.date)).size === 7 && recentMetric.missingErrors === 0 && priorMetric.missingErrors === 0 && recentMetric.errorRate !== null && priorMetric.errorRate !== null;
     const delta = comparable ? recentMetric.errorRate - priorMetric.errorRate : null;
-    const worsening = delta !== null && delta >= 0.005 && recentMetric.errorRate >= priorMetric.errorRate * 1.5;
+    const worsening = delta !== null && atLeast(delta, 0.005) && atLeast(recentMetric.errorRate, priorMetric.errorRate * 1.5);
     return { service: name, ...aggregate(subset), coverage: coverage(subset, dayCount), recentRate: comparable ? recentMetric.errorRate : null, priorRate: comparable ? priorMetric.errorRate : null, delta, status: worsening ? 'investigate' : delta === null ? 'limited' : 'steady' };
   }).sort((a, b) => (b.delta ?? -Infinity) - (a.delta ?? -Infinity) || a.service.localeCompare(b.service));
   const series = Array.from({ length: dayCount }, (_, i) => {

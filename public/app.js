@@ -5,7 +5,7 @@ const compact = value => value === null ? '—' : new Intl.NumberFormat('en-US',
 const money = value => value === null ? '—' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(value);
 const pct = value => value === null ? '—' : `${(value * 100).toFixed(2)}%`;
 const dateLabel = (value, year = false) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));
-let data, metric = 'errorRate', controller, initialized = false, searchTimer;
+let data, metric = 'errorRate', controller, initialized = false, searchTimer, filterRevision = 0;
 
 function formParams() {
   const result = new URLSearchParams();
@@ -14,8 +14,10 @@ function formParams() {
 }
 
 async function load(params = new URLSearchParams(location.search)) {
+  clearTimeout(searchTimer);
   controller?.abort();
   const current = controller = new AbortController();
+  const requestRevision = filterRevision;
   $('#error').hidden = true;
   $('#loading').hidden = false;
   $('#loading').textContent = initialized ? 'Updating your briefing…' : 'Preparing your briefing…';
@@ -30,10 +32,15 @@ async function load(params = new URLSearchParams(location.search)) {
     if (!initialized) {
       $('#service').innerHTML = '<option value="">All services</option>' + data.meta.services.map(service => `<option value="${esc(service)}">${esc(service)}</option>`).join('');
       for (const id of ['from', 'to']) { $(`#${id}`).min = data.meta.from; $(`#${id}`).max = data.meta.to; }
+      // A user may begin typing before the first response provides the default dates.
+      for (const id of ['from', 'to']) if (!$(`#${id}`).value) $(`#${id}`).value = data.filters[id];
       initialized = true;
     }
-    for (const key of ['service', 'from', 'to']) $(`#${key}`).value = data.filters[key];
-    $('#search').value = data.filters.q;
+    // Keep edits made while this request was in flight, including debounced search input.
+    if (requestRevision === filterRevision) {
+      for (const key of ['service', 'from', 'to']) $(`#${key}`).value = data.filters[key];
+      $('#search').value = data.filters.q;
+    }
     render();
     const clean = new URLSearchParams();
     if (data.filters.service) clean.set('service', data.filters.service);
@@ -44,7 +51,7 @@ async function load(params = new URLSearchParams(location.search)) {
     history.replaceState(null, '', location.pathname + (query ? `?${query}` : '') + location.hash);
     $('#dashboard').hidden = false;
   } catch (error) {
-    if (error.name === 'AbortError') return;
+    if (current !== controller || error.name === 'AbortError') return;
     $('#error').innerHTML = `${esc(error.message)} <button class="button secondary" id="retry">Reset and retry</button>`;
     $('#retry').addEventListener('click', () => load(new URLSearchParams()));
     $('#error').hidden = false;
@@ -105,7 +112,7 @@ function renderServices() {
   $('#services-body').innerHTML = data.services.length ? data.services.map(row => `<tr>
     <td><button class="service-button" data-service="${esc(row.service)}" aria-label="Filter dashboard to ${esc(row.service)}"><span class="service-icon" aria-hidden="true">${esc(row.service.slice(0, 2))}</span>${esc(row.service)}</button><span class="service-region">${row.coverage.observed}/${row.coverage.expected} days${row.missingCost || row.missingLatency || row.missingRequests || row.missingErrors ? ' · incomplete metrics' : ''}</span></td>
     <td title="${number(row.requests)}">${compact(row.requests)}</td><td>${pct(row.errorRate)}</td>
-    <td class="${row.delta === null ? 'limited-value' : row.delta >= 0.005 ? 'up' : row.delta < 0 ? 'down' : ''}" title="${row.delta === null ? 'Two complete seven-day windows are required' : `${pct(row.priorRate)} to ${pct(row.recentRate)}`}">${row.delta === null ? '—' : `${row.delta > 0 ? '+' : ''}${(row.delta * 100).toFixed(2)} pp`}</td>
+    <td class="${row.delta === null ? 'limited-value' : row.status === 'investigate' ? 'up' : row.delta < 0 ? 'down' : ''}" title="${row.delta === null ? 'Two complete seven-day windows are required' : `${pct(row.priorRate)} to ${pct(row.recentRate)}`}">${row.delta === null ? '—' : `${row.delta > 0 ? '+' : ''}${(row.delta * 100).toFixed(2)} pp`}</td>
     <td>${row.worstP95 === null ? '—' : `${number(row.worstP95)} ms`}${row.missingLatency ? ' *' : ''}</td><td>${money(row.cost)}${row.missingCost ? ' *' : ''}</td><td><span class="badge ${row.status}">${status[row.status]}</span></td></tr>`).join('') : '<tr><td colspan="7" class="empty-cell">No matching services. Try a different search or reset your filters.</td></tr>';
   document.querySelectorAll('[data-service]').forEach(button => button.addEventListener('click', () => selectService(button.dataset.service)));
   $('#table-footer').textContent = `${data.services.length} ${data.services.length === 1 ? 'service' : 'services'} in view · * Missing values excluded`;
@@ -140,6 +147,7 @@ function renderChart() {
   $('#chart').innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="chart-title chart-description"><title id="chart-title">${esc(settings.legend)} from ${esc(data.filters.from)} to ${esc(data.filters.to)}</title><desc id="chart-description">${esc(settings.subtitle)}. Exact values are available in the daily values table below. Hollow points indicate partial data.</desc><defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#8fad79" stop-opacity=".25"/><stop offset="100%" stop-color="#8fad79" stop-opacity=".01"/></linearGradient></defs>${grid}${segments.map(segment => `<path d="${path(segment)} L ${segment.at(-1)[0]} ${bottom} L ${segment[0][0]} ${bottom} Z" fill="url(#area)"/><path class="trend-line" d="${path(segment)}"/>`).join('')}${points}${labels}</svg>`;
 }
 
+$('#filters').addEventListener('input', () => { filterRevision += 1; });
 $('#filters').addEventListener('submit', event => { event.preventDefault(); clearTimeout(searchTimer); load(formParams()); });
 $('#service').addEventListener('change', () => { clearTimeout(searchTimer); load(formParams()); });
 $('#search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => load(formParams()), 300); });
