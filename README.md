@@ -1,4 +1,4 @@
-# Service Ops
+# Morning Signal
 
 A morning briefing for an operations lead: see demand, reliability, and spend, then inspect the service that needs attention.
 

@@ -41,5 +41,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   createApp().on('error', error => {
     console.error(error.code === 'EADDRINUSE' ? `Port ${port} is in use. Try PORT=${port + 1} npm start.` : error.message);
     process.exitCode = 1;
-  }).listen(port, host, () => console.log(`Service Ops is ready at http://${host}:${port}`));
+  }).listen(port, host, () => console.log(`Morning Signal is ready at http://${host}:${port}`));
 }
