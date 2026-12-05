@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createApp } from '../src/server.js';
+
+test('HTTP serves UI, filters API, validates input, and handles missing routes', async t => {
+  const server = createApp().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const page = await fetch(base);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-type'), /text\/html/);
+  assert.match(await page.text(), /See what needs you/);
+  for (const path of ['/app.js', '/style.css', '/api/health']) assert.equal((await fetch(base + path)).status, 200);
+  const response = await fetch(base + '/api/usage?service=search&from=2026-10-24&to=2026-10-30');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-security-policy'), /default-src 'self'/);
+  const result = await response.json();
+  assert.equal(result.summary.serviceCount, 1);
+  assert.equal(result.series.length, 7);
+  assert.equal(result.summary.requests, 1564182);
+  assert.equal(result.summary.errors, 42156);
+  const invalid = await fetch(base + '/api/usage?from=bad');
+  assert.equal(invalid.status, 400);
+  assert.match((await invalid.json()).error, /valid inclusive date range/);
+  assert.equal((await fetch(base + '/api/usage?service=missing')).status, 400);
+  assert.equal((await fetch(base + '/api/usage', { method: 'POST' })).status, 405);
+  assert.equal((await fetch(base + '/data/service-usage.json')).status, 404);
+  assert.equal((await fetch(base + '/does-not-exist')).status, 404);
+});
